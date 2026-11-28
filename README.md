@@ -32,7 +32,7 @@ boot, play. Nothing is installed on the machine's disk.
 Not included: the NDI runtime (`libndi.so.6`, proprietary license) and the proprietary NVIDIA
 driver. The NDI runtime can be installed on the running live system, see below.
 
-## using the live system
+## preparing the live system
 
 Download `videoping-live-<version>-amd64.iso` from the
 [releases](https://github.com/ratte/videoping-live/releases) and write it to a USB stick of at
@@ -51,11 +51,12 @@ the ISO is a hybrid image and boots from a USB stick as it is. Afterwards Window
 stick needs formatting: don't format it, that is normal for a Linux stick.
 
 **On Linux without Etcher**: `sudo dd if=videoping-live-….iso of=/dev/sdX bs=4M conv=fsync
-status=progress` (`/dev/sdX` is the whole stick, not a partition; check with `lsblk`), or any
-other USB image writer.
+status=progress` (`/dev/sdX` is the whole stick, not a partition; check with `lsblk`).
+
+## booting the live system
 
 Then boot from the stick: plug it in, switch the machine on and pick the USB stick in the boot
-menu (often F12, F11, F8 or Esc while starting; on a Mac hold Option). The live system needs an
+menu (often F12, F11, F8 or Esc while starting). The live system needs an
 x86-64 (amd64) machine; Macs with Apple silicon can't boot it. If the stick doesn't show up,
 turn off *Secure Boot* in the firmware settings.
 
