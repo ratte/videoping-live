@@ -20,7 +20,7 @@ CPUS   = ENV.fetch("VP_CPUS", "4").to_i
 MEMORY = ENV.fetch("VP_MEMORY", "8192").to_i
 VP_SRC = ENV.fetch("VP_SRC") { File.exist?(File.join(__dir__, "../videoping/Cargo.toml")) ? "../videoping" : "" }
 
-PASS_ENV = %w[VP_REPO VP_REF VP_REBUILD_DEB VP_KERNEL VP_BOOTAPPEND_EXTRA VP_SMOKE_TIMEOUT VP_SMOKE_ACCEL]
+PASS_ENV = %w[VP_REPO VP_REF VP_REBUILD_DEB VP_KERNEL VP_BOOTAPPEND_EXTRA VP_SMOKE_TIMEOUT VP_SMOKE_ACCEL VP_SMOKE_APPEND]
   .each_with_object({}) { |k, h| h[k] = ENV[k] if ENV[k] }
 
 Vagrant.configure("2") do |config|

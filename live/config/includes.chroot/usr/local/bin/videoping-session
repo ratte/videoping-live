@@ -12,6 +12,11 @@ systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null || true
 xset s off -dpms s noblank
 xsetroot -solid black
 
+# GPU mode of the boot entry (videoping-gpu): hybrid, nvidia or mesa (the normal entry)
+GPU=$(cat /run/videoping-live/gpu 2>/dev/null || echo mesa)
+VIDEOPING_ARGS=()
+[ "$GPU" = hybrid ] && VIDEOPING_ARGS=(--nvidia)   # PRIME render offload
+
 videoping-screens
 openbox --config-file /etc/videoping-live/openbox.xml &
 # mount USB sticks / disks with clips under /media/<user>/<label>
@@ -25,9 +30,9 @@ fails=0
 while true; do
   started=$(date +%s)
   # stdout / stderr of videoping go into the journal (tag "videoping")
-  systemd-cat -t videoping /usr/bin/videoping &
+  systemd-cat -t videoping /usr/bin/videoping "${VIDEOPING_ARGS[@]}" &
   pid=$!
-  log "videoping started (pid $pid)"
+  log "videoping ${VIDEOPING_ARGS[*]} started (pid $pid, gpu mode $GPU)"
   ( sleep 10; kill -0 "$pid" 2>/dev/null && log "videoping running (pid $pid)" ) &
   wait "$pid"
   rc=$?

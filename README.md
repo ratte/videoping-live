@@ -21,6 +21,8 @@ boot, play. Nothing is installed on the machine's disk.
   rate of the device (44.1, 48, 88.2 or 96 kHz)
 - **video**: Mesa OpenGL for Intel, AMD and NVIDIA (nouveau), VA-API hardware decoding,
   the full GStreamer plugin set, and the GPU firmware
+- **NVIDIA**: the proprietary NVIDIA driver with two boot menu entries of its own, also for
+  hybrid laptops (Intel / AMD + NVIDIA), see [NVIDIA](#nvidia-and-hybrid-laptops)
 - **MIDI**: ALSA, class-compliant USB MIDI controllers need no driver
 - **network**: NetworkManager (internet for videopong.net and the AI tab), Avahi / mDNS for NDI
   discovery
@@ -29,8 +31,8 @@ boot, play. Nothing is installed on the machine's disk.
 - screens: every connected screen is switched on, side by side from left to right. The first
   one shows the videoping ui, and the output goes to whichever screen you choose in videoping
 
-Not included: the NDI runtime (`libndi.so.6`, proprietary license) and the proprietary NVIDIA
-driver. The NDI runtime can be installed on the running live system, see below.
+Not included: the NDI runtime (`libndi.so.6`, proprietary license). It can be installed on the
+running live system, see below.
 
 ## preparing the live system
 
@@ -88,6 +90,32 @@ mappings, the AI key). Keep clips and sessions on a USB stick, or set up live-bo
 [persistence](https://live-team.pages.debian.net/live-manual/html/live-manual/customizing-run-time-behaviours.en.html#persistence)
 (a partition labelled `persistence` with a `persistence.conf` containing `/home union`, and
 `persistence` added to the kernel command line).
+
+## NVIDIA and hybrid laptops
+
+The normal boot entry (*Live system*, starts by itself after 3 seconds) uses the free driver
+(nouveau / Mesa) on NVIDIA cards, and the Intel / AMD GPU on hybrid laptops. For the proprietary
+NVIDIA driver, pick one of these in the boot menu (arrow keys, or the hotkey):
+
+| boot menu entry | key | |
+|---|---|---|
+| *NVIDIA driver: hybrid laptop* | **n** | the desktop runs on the Intel / AMD GPU, videoping renders on the NVIDIA GPU (PRIME render offload, `videoping --nvidia`). What the [videoping manual](https://github.com/toastbrotch/videoping/blob/main/install.md#4-run-on-the-discrete-nvidia-card-hybrid-laptops) describes in section 4 |
+| *NVIDIA driver: everything on the NVIDIA GPU* | **g** | the whole desktop runs on the NVIDIA GPU, like `system76-power graphics nvidia`. For gigs where the projector is connected to a port wired to the NVIDIA GPU, and for desktop PCs with an NVIDIA card |
+
+- videoping shows the GPU it uses in the output options (`gpu: NVIDIA GeForce ...`)
+- in both modes the screens on the ports of either GPU are switched on. A screen wired to the
+  other GPU than the one that renders gets every frame copied, so connect the projector to the
+  rendering GPU if there is a choice
+- recording (REC) can use NVENC
+- driver 550 (Debian 13): GeForce GTX 750 / 900 (Maxwell) up to RTX 40. **Not** RTX 50 and not
+  older cards
+- if the driver can't be used (no NVIDIA GPU, one it doesn't support, or *Secure Boot* is on: the
+  kernel modules are not signed), the system goes on with the free driver. See
+  `journalctl -b -t videoping-live -g gpu`
+- if the screen stays black in one of these modes, reboot into the normal entry
+- to make one of them the default, build the image with
+  `VP_BOOTAPPEND_EXTRA="videoping.gpu=hybrid modprobe.blacklist=nouveau"`
+- the PREEMPT_RT image (`VP_KERNEL=rt-amd64`) has no NVIDIA driver, Debian's doesn't support it
 
 ## build and test with Vagrant
 
@@ -151,6 +179,7 @@ Environment variables for `vagrant up` / `vagrant provision`:
 | `VP_KERNEL` | `amd64` | `rt-amd64`: Debian's PREEMPT_RT kernel |
 | `VP_BOOTAPPEND_EXTRA` | unset | extra kernel parameters |
 | `VP_SMOKE_ACCEL` | `auto` | smoke test: `kvm` or `tcg` (software emulation) |
+| `VP_SMOKE_APPEND` | unset | smoke test: extra kernel parameters, e.g. `videoping.gpu=hybrid modprobe.blacklist=nouveau` (tests the fallback without an NVIDIA GPU) |
 | `VP_SMOKE_TIMEOUT` | 300 s (KVM), 1500 s (tcg) | smoke test: how long to wait for videoping |
 | `VP_BOX`, `VP_CPUS`, `VP_MEMORY` | `bento/debian-13`, `4`, `8192` | build VM |
 
@@ -198,7 +227,7 @@ branch `main` by default), the ISO, and the smoke test in QEMU with KVM. It take
 - every run keeps the smoke test's serial log and screenshot as the artifact `smoke-test`
 
 The NDI runtime is never part of the release (see `videoping-install-ndi`). GitHub allows 2 GiB
-per release file; the ISO is about 1.4 GB.
+per release file; the ISO is about 1.5 GB.
 
 ## tested
 
@@ -212,7 +241,10 @@ v202510.26.0, videoping 0.1.0 (723b0d9 plus local changes):
   the emulated Intel HDA card as sink and source, and videoping running
 - VirtualBox, BIOS and UEFI: the boot menu times out after 3 s, and videoping comes up full
   screen without a window frame (60 fps in the BIOS VM)
-- not tested yet: real hardware, USB audio interfaces, MIDI controllers, two screens
+- NVIDIA driver (2026-12-01, QEMU with KVM, no NVIDIA GPU): the normal boot entry runs on Mesa as
+  before, both NVIDIA entries load the driver modules, find no GPU and fall back to Mesa. The boot
+  menu shows the entries on BIOS and UEFI. ISO 1.5 GB
+- not tested yet: rendering on a real NVIDIA GPU (hybrid or not), real hardware, USB audio interfaces, MIDI controllers, two screens
 
 ## how it works
 
@@ -220,9 +252,11 @@ v202510.26.0, videoping 0.1.0 (723b0d9 plus local changes):
 |---|---|
 | `live/auto/config` | live-build options (Debian 13, amd64, non-free firmware, hybrid ISO) |
 | `live/bootappend` | kernel command line: live user, locale, keyboard, low-latency options |
-| `live/config/bootloaders/` | boot menu timeout (3 s) for BIOS (isolinux) and UEFI (GRUB) |
+| `live/config/bootloaders/` | boot menu for BIOS (isolinux) and UEFI (GRUB): timeout (3 s), NVIDIA entries |
 | `live/config/package-lists/videoping-live.list.chroot` | the packages in the image |
 | `live/config/hooks/live/0100-videoping-live.hook.chroot` | services, run inside the image during the build |
+| `live/config/hooks/live/0200-nvidia.hook.chroot` | installs the NVIDIA driver, builds its kernel modules, and leaves it switched off |
+| `…/usr/local/sbin/videoping-gpu`, `videoping-gpu.service` | turns the NVIDIA driver on at boot (`videoping.gpu=hybrid` / `nvidia`), or falls back to the free one |
 | `live/config/includes.chroot/` | files copied into the image |
 | `…/etc/systemd/system/getty@tty1.service.d/` | autologin of user `vj` on tty1 |
 | `…/etc/profile.d/videoping-live.sh` | the login on tty1 runs `startx videoping-session` |
@@ -246,4 +280,5 @@ stack (PipeWire 1.4, kernel 6.12) and the non-free firmware in the official arch
 ## license
 
 [GPL 3.0 or later](LICENSE), like videoping. The image contains Debian packages under their
-own licenses, including non-free firmware.
+own licenses, including non-free firmware and the proprietary NVIDIA driver (non-free,
+[NVIDIA's license](https://www.nvidia.com/en-us/drivers/nvidia-license/linux/)).

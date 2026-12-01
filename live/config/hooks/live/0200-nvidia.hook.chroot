@@ -1,0 +1,65 @@
+#!/bin/sh
+# videoping live: the proprietary NVIDIA driver, for the two "NVIDIA" entries of the boot menu.
+#
+# The kernel modules are built here with DKMS for the kernel in the image; the kernel headers
+# and the other build packages are removed again. Everything stays switched off (Debian's glx
+# alternative on Mesa, modules blacklisted, EGL vendor file set aside), so the normal boot entry
+# uses nouveau / Mesa as before. /usr/local/sbin/videoping-gpu turns it on at boot.
+#
+# A hook and not a package list, because the NVIDIA packages' Recommends would pull the DKMS
+# source and the compiler into the image.
+set -e
+
+KVER="$(basename "$(ls -d /lib/modules/*/kernel | sort -V | tail -n 1 | xargs dirname)")"
+SHARE=/usr/share/videoping-live/nvidia
+APT="apt-get install -y --no-install-recommends"
+
+case "$KVER" in
+  *-rt-*)
+    # Debian's nvidia-kernel-dkms refuses PREEMPT_RT; build-iso.sh also drops the boot entries
+    echo "nvidia: not supported with the PREEMPT_RT kernel, leaving it out"
+    exit 0 ;;
+esac
+
+apt-get update
+
+# the user space driver: X, GLX, EGL, CUDA / NVENC / NVDEC (GStreamer nvcodec), GSP firmware
+$APT \
+  xserver-xorg-video-nvidia nvidia-driver-libs nvidia-egl-icd libglx-nvidia0 libgles-nvidia2 \
+  libnvidia-cfg1 libnvidia-allocator1 libcuda1 libnvidia-encode1 libnvcuvid1 \
+  firmware-nvidia-gsp nvidia-kernel-support nvidia-modprobe nvidia-smi
+
+# build the kernel modules, keep only the result
+dpkg-query -W -f '${Package}\n' | sort -u > /tmp/packages.before
+$APT "linux-headers-$KVER" nvidia-kernel-dkms
+[ -f "/lib/modules/$KVER/updates/dkms/nvidia-current.ko.xz" ] || dkms autoinstall -k "$KVER" || {
+  cat /var/lib/dkms/nvidia-current/*/build/make.log 2>/dev/null | tail -n 60
+  exit 1
+}
+mkdir -p "/lib/modules/$KVER/updates/nvidia"
+cp "/lib/modules/$KVER"/updates/dkms/nvidia-current*.ko.xz "/lib/modules/$KVER/updates/nvidia/"
+dpkg-query -W -f '${Package}\n' | sort -u > /tmp/packages.after
+comm -13 /tmp/packages.before /tmp/packages.after | xargs apt-get purge -y
+rm -rf /tmp/packages.before /tmp/packages.after /var/lib/dkms   # with DKMS's signing key
+apt-get clean
+depmod "$KVER"
+
+# off by default
+update-glx --set glx /usr/lib/mesa-diverted
+mkdir -p "$SHARE"
+# videoping offers "render on NVIDIA" when this file exists: only there with the driver on
+dpkg-divert --local --rename --divert "$SHARE/10_nvidia.json" \
+  --add /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+
+# check what the boot entries need
+for m in nvidia-current nvidia-current-modeset nvidia-current-drm nvidia-current-uvm; do
+  modinfo -k "$KVER" "$m" > /dev/null
+done
+test -e "$SHARE/10_nvidia.json"
+test ! -e /usr/share/glvnd/egl_vendor.d/10_nvidia.json
+test ! -e /etc/modprobe.d/nvidia-blacklists-nouveau.conf
+test ! -e /usr/lib/xorg/modules/drivers/nvidia_drv.so
+test -x /usr/bin/videoping
+echo "nvidia: driver $(modinfo -k "$KVER" -F version nvidia-current) for $KVER"
+
+systemctl enable videoping-gpu.service

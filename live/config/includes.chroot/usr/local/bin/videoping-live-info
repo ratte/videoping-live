@@ -6,6 +6,10 @@ sleep 3   # give PipeWire / WirePlumber a moment to find the devices
 log "kernel: $(uname -r) ($(grep -o 'preempt=[a-z]*' /proc/cmdline || echo default))"
 log "gpu: $(glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')"
 log "gl: $(glxinfo -B 2>/dev/null | sed -n 's/^OpenGL core profile version string: //p')"
+log "gpu mode: $(cat /run/videoping-live/gpu 2>/dev/null || echo mesa)"
+if grep -qsx hybrid /run/videoping-live/gpu; then
+  log "gpu of videoping: $(__NV_PRIME_RENDER_OFFLOAD=1 __GLX_VENDOR_LIBRARY_NAME=nvidia glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')"
+fi
 log "audio server: $(pactl info 2>/dev/null | sed -n 's/^Server Name: //p')"
 log "audio cards: $(aplay -l 2>/dev/null | sed -n 's/^card [0-9]*: \([^ ]*\) .*/\1/p' | sort -u | paste -sd ',' -)"
 log "audio sinks: $(pactl list short sinks 2>/dev/null | awk '{print $2}' | paste -sd ',' -)"

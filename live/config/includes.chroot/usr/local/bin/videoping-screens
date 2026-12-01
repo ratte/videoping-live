@@ -2,6 +2,16 @@
 # Turn on every connected screen at its preferred mode, side by side from left to right
 # (the first one is the primary screen with the videoping ui), and turn off disconnected ones.
 # Run again after plugging in a projector: Ctrl+Alt+S, or the menu (right click on the desktop).
+
+# NVIDIA boot entries: make the screens wired to the second GPU usable too. The first provider
+# is the GPU the X server runs on, it draws what the other GPUs show.
+if grep -qsx -e hybrid -e nvidia /run/videoping-live/gpu; then
+  main=""
+  for id in $(xrandr --listproviders | sed -n 's/^Provider [0-9]*: id: \(0x[0-9a-f]*\) .*/\1/p'); do
+    if [ -z "$main" ]; then main=$id; else xrandr --setprovideroutputsource "$id" "$main" || true; fi
+  done
+fi
+
 prev=""
 for out in $(xrandr --query | awk '/ connected/ {print $1}'); do
   if [ -z "$prev" ]; then

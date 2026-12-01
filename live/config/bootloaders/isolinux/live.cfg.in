@@ -1,0 +1,26 @@
+label live-@FLAVOUR@
+	menu label ^Live system (@FLAVOUR@)
+	menu default
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@
+
+label live-@FLAVOUR@-failsafe
+	menu label Live system (@FLAVOUR@ fail-safe mode)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE_FAILSAFE@
+
+# nvidia begin
+label live-@FLAVOUR@-nvidia-hybrid
+	menu label ^NVIDIA driver: hybrid laptop (videoping on the NVIDIA GPU)
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ videoping.gpu=hybrid modprobe.blacklist=nouveau
+
+label live-@FLAVOUR@-nvidia
+	menu label NVIDIA driver: everything on the NVIDIA ^GPU
+	linux @LINUX@
+	initrd @INITRD@
+	append @APPEND_LIVE@ videoping.gpu=nvidia modprobe.blacklist=nouveau
+# nvidia end

@@ -5,6 +5,10 @@
 #
 #   scripts/smoke-test.sh [iso]     (default: out/videoping-live-latest.iso)
 #
+# VP_SMOKE_APPEND adds kernel parameters, e.g. the ones of an NVIDIA boot entry
+# ("videoping.gpu=hybrid modprobe.blacklist=nouveau"): without an NVIDIA GPU, as in QEMU, the
+# system must fall back to the free driver.
+#
 # The kernel and initrd are taken from the ISO so the serial console can be added to the kernel
 # command line; everything else is the same as booting from the ISO's menu.
 set -uo pipefail
@@ -28,7 +32,7 @@ esac
 if [ "$USE_KVM" = 1 ]; then ACCEL="-enable-kvm -cpu host"; TIMEOUT=${VP_SMOKE_TIMEOUT:-300}; echo "smoke-test: KVM"
 else ACCEL="-cpu max"; TIMEOUT=${VP_SMOKE_TIMEOUT:-1500}; echo "smoke-test: no KVM, software emulation (slow)"; fi
 
-APPEND="$(cat "$ROOT/live/bootappend") console=ttyS0,115200 systemd.journald.forward_to_console=1 systemd.journald.max_level_console=info"
+APPEND="$(cat "$ROOT/live/bootappend") console=ttyS0,115200 systemd.journald.forward_to_console=1 systemd.journald.max_level_console=info ${VP_SMOKE_APPEND:-}"
 # shellcheck disable=SC2086
 qemu-system-x86_64 $ACCEL -m 4096 -smp 2 \
   -cdrom "$ISO" -kernel "$TMP/vmlinuz" -initrd "$TMP/initrd.img" -append "$APPEND" \

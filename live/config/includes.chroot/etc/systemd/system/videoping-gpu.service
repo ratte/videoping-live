@@ -1,0 +1,16 @@
+# videoping live: turn on the proprietary NVIDIA driver when booted from one of the NVIDIA
+# entries of the boot menu (kernel parameter videoping.gpu=hybrid or videoping.gpu=nvidia).
+[Unit]
+Description=NVIDIA driver for videoping
+ConditionKernelCommandLine=videoping.gpu
+After=systemd-modules-load.service systemd-udev-trigger.service local-fs.target
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/videoping-gpu
+TimeoutStartSec=90
+
+[Install]
+WantedBy=multi-user.target

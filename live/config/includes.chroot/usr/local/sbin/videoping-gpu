@@ -1,0 +1,92 @@
+#!/bin/bash
+# Turn on the proprietary NVIDIA driver, as root, before X starts (videoping-gpu.service).
+# The boot menu's NVIDIA entries set the kernel parameter videoping.gpu:
+#
+#   hybrid   the desktop runs on the Intel / AMD GPU, videoping renders on the NVIDIA GPU
+#            (PRIME render offload, "videoping --nvidia")
+#   nvidia   everything runs on the NVIDIA GPU. On a hybrid laptop it also feeds the screens
+#            wired to the Intel / AMD GPU (like "system76-power graphics nvidia")
+#
+# On a machine where the NVIDIA GPU is the only or the main one, "hybrid" becomes "nvidia".
+# If the driver doesn't work here (no NVIDIA GPU, one it doesn't support, or Secure Boot), the
+# system goes on with nouveau / Mesa like the normal boot entry.
+# The result is in /run/videoping-live/gpu: hybrid, nvidia or mesa.
+log() { echo "gpu: $*"; logger -t videoping-live -- "gpu: $*"; }
+SHARE=/usr/share/videoping-live/nvidia
+EGL=/usr/share/glvnd/egl_vendor.d/10_nvidia.json
+XCONF=/etc/X11/xorg.conf.d/20-videoping-nvidia.conf
+mkdir -p /run/videoping-live /etc/X11/xorg.conf.d
+result() { echo "$1" > /run/videoping-live/gpu; log "mode: $1"; }
+
+mode=$(sed -n 's/.*\bvideoping\.gpu=\([a-z]*\).*/\1/p' /proc/cmdline)
+case "$mode" in
+  hybrid|nvidia) ;;
+  *) log "unknown videoping.gpu=$mode"; result mesa; exit 0 ;;
+esac
+
+fallback() {
+  log "$*: going on with the free driver (nouveau / Mesa)"
+  rm -f "$EGL" "$XCONF"
+  rmmod nvidia_drm nvidia_modeset nvidia_uvm nvidia 2>/dev/null   # the modules' internal names
+  if [ -e /usr/lib/mesa-diverted ]; then
+    update-alternatives --set glx /usr/lib/mesa-diverted > /dev/null
+    ldconfig
+  fi
+  # the boot entry blacklists nouveau, loading it by name still works
+  modprobe nouveau || true
+  udevadm settle --timeout=10
+  result mesa
+  exit 0
+}
+
+[ -e "$SHARE/10_nvidia.json" ] || fallback "no NVIDIA driver in this image"
+
+# 1. load the driver (Debian's alternative brings the modprobe rules and the X driver)
+update-alternatives --set glx /usr/lib/nvidia > /dev/null || fallback "could not switch to the NVIDIA driver"
+ldconfig
+modprobe nvidia-drm || true
+modprobe nvidia-uvm || true   # for NVENC / NVDEC (recording)
+# one folder per GPU the driver has taken
+compgen -G "/proc/driver/nvidia/gpus/*" > /dev/null \
+  || fallback "the NVIDIA driver found no GPU it can use (see journalctl -b -k -g -i nvrm)"
+ln -sf "$SHARE/10_nvidia.json" "$EGL"
+udevadm settle --timeout=10
+
+# 2. which GPU is the main one? (boot_vga: the one the firmware showed the boot screen on)
+other=0 nvidia_boots=0
+for dev in /sys/bus/pci/devices/*; do
+  [[ $(< "$dev/class") == 0x03* ]] || continue
+  vendor=$(< "$dev/vendor")
+  boot=$(cat "$dev/boot_vga" 2>/dev/null)
+  case "$vendor" in
+    0x10de) [ "$boot" = 1 ] && nvidia_boots=1 ;;
+    0x8086|0x1002) other=1 ;;
+  esac
+done
+if [ "$mode" = hybrid ] && { [ $other = 0 ] || [ $nvidia_boots = 1 ]; }; then
+  log "the NVIDIA GPU is the main one"
+  mode=nvidia
+fi
+
+# 3. tell the X server
+if [ "$mode" = nvidia ]; then
+  cat > "$XCONF" <<'XORG'
+Section "OutputClass"
+    Identifier "videoping nvidia"
+    MatchDriver "nvidia-drm"
+    Driver "nvidia"
+    Option "PrimaryGPU" "yes"
+    Option "AllowEmptyInitialConfiguration" "yes"
+EndSection
+XORG
+else
+  cat > "$XCONF" <<'XORG'
+Section "ServerLayout"
+    Identifier "videoping hybrid"
+    Option "AllowNVIDIAGPUScreens"
+EndSection
+XORG
+fi
+
+log "driver $(cat /sys/module/nvidia/version), $(sed -n 's/^Model:[ \t]*//p' /proc/driver/nvidia/gpus/*/information | paste -sd ',' -)"
+result "$mode"

@@ -18,11 +18,16 @@ rm -rf auto config bootappend
 cp -a "$ROOT/live/auto" "$ROOT/live/config" "$ROOT/live/bootappend" .
 mkdir -p config/packages.chroot
 cp "$ROOT"/debs/*.deb config/packages.chroot/
+case "${VP_KERNEL:-amd64}" in
+  rt-*)  # no NVIDIA driver for PREEMPT_RT: drop its boot entries
+    sed -i '/^# nvidia begin/,/^# nvidia end/d' \
+      config/bootloaders/grub-pc/grub.cfg config/bootloaders/isolinux/live.cfg.in ;;
+esac
 # the copy comes from a shared folder: files in the image belong to root, with sane modes
 chown -R root:root auto config bootappend
 find config/includes.chroot -type d -exec chmod 755 {} +
 find config/includes.chroot -type f -exec chmod 644 {} +
-chmod 755 auto/* config/hooks/live/* config/includes.chroot/usr/local/bin/*
+chmod 755 auto/* config/hooks/live/* config/includes.chroot/usr/local/bin/* config/includes.chroot/usr/local/sbin/*
 
 lb config
 lb build
